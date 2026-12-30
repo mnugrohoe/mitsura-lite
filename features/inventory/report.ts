@@ -14,7 +14,7 @@ const columns = [
 ];
 
 export async function buildInventoryReport() {
-  const rows = await getInventoryRows();
+  const { rows } = await getInventoryRows();
   return {
     title: "Inventory Report (Mitsura)",
     columns,

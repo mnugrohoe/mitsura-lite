@@ -1,11 +1,6 @@
 import "server-only";
 import { query } from "@/lib/oracle";
-import {
-  type DomainFilter,
-  type DomainItem,
-  createDomain,
-  parseDomainFilter,
-} from "@/lib/filter";
+import { type DomainFilter, parseDomainFilter } from "@/lib/filter";
 import type { InventoryRow } from "./definitions";
 import { inventoryFilter } from "./filter.config";
 
@@ -42,64 +37,27 @@ FROM m_item a
 /* ---------- Filter ---------- */
 
 export type InventoryFilter = {
-  // q?: string; // cari part number / deskripsi
-  // whse?: string; // lokasi gudang
-  // brand?: string;
-  // onhand?: string;
   domain?: DomainFilter;
 };
 
-function buildWhere(f: InventoryFilter) {
-  const conditions: DomainItem[] = [];
-
-  // const q = f.q?.trim();
-
-  // if (q) {
-  //   conditions.push(["|", ["item", "like", q], ["description", "like", q]]);
-  // }
-
-  // if (f.whse?.trim()) {
-  //   conditions.push(["whse", "ilike", f.whse.trim()]);
-  // }
-
-  // if (f.brand?.trim()) {
-  //   conditions.push(["brand", "ilike", f.brand.trim()]);
-  // }
-
-  if (f.domain?.length) {
-    conditions.push(f.domain);
-  }
-
-  // const onhand = f.onhand?.trim();
-
-  // if (onhand) {
-  //   const match = onhand.match(/^(>=|<=|>|<|=)?\s*(\d+(?:\.\d+)?)$/);
-
-  //   if (match) {
-  //     const operator = (match[1] || "=") as FilterOperator;
-  //     const value = Number(match[2]);
-
-  //     conditions.push(["onhand", operator, value]);
-  //   }
-  // }
-
-  if (conditions.length === 0) return { clause: "", binds: {} };
-
-  return parseDomainFilter(createDomain(conditions), inventoryFilter.types);
+function buildWhere(domain?: DomainFilter) {
+  return domain?.length
+    ? parseDomainFilter(domain, inventoryFilter.types)
+    : { clause: "", binds: {} };
 }
 
 /* ---------- Query untuk halaman (dengan paginasi, gaya Oracle 11g) ---------- */
 
 export async function getInventoryPage({
-  filter = {},
+  domain,
   page = 1,
   pageSize = 50,
 }: {
-  filter?: InventoryFilter;
+  domain?: DomainFilter;
   page?: number;
   pageSize?: number;
 } = {}) {
-  const { clause, binds } = buildWhere(filter);
+  const { clause, binds } = buildWhere(domain);
   const maxRow = page * pageSize;
   const minRow = (page - 1) * pageSize;
   console.log({ clause, binds });
@@ -123,14 +81,12 @@ export async function getInventoryPage({
 }
 
 /* ---------- Query untuk export (semua baris, tanpa paginasi) ---------- */
-export async function getInventoryRows(
-  filter: InventoryFilter = {},
-): Promise<InventoryRow[]> {
-  const { clause, binds } = buildWhere(filter);
+export async function getInventoryRows(domain?: DomainFilter) {
+  const { clause, binds } = buildWhere(domain ?? []);
   const rows = await query<InventoryRow>(
-    `SELECT * FROM (${BASE_SQL}) ${clause} ORDER BY item, whse`,
+    `SELECT * FROM (${BASE_SQL}) ${clause} ORDER BY item, whse, bin_loc, brand`,
     binds,
-    { fetchArraySize: 1000 }, // ambil per 1000 baris, lebih cepat untuk data besar
+    { fetchArraySize: 1000 },
   );
-  return rows;
+  return { rows, domain };
 }

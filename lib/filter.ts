@@ -1,7 +1,8 @@
 /* Domain types + domain -> Oracle SQL. Nothing about URLs here. */
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const VALID_OPS = ["=", "!=", ">", ">=", "<", "<=", "like", "ilike"] as const;
-const SET_VALID_OPS = new Set<string>(VALID_OPS);
+// const SET_VALID_OPS = new Set<string>(VALID_OPS);
 
 export type FilterOperator = (typeof VALID_OPS)[number];
 export type FilterCondition = [string, FilterOperator, string | number];
@@ -19,7 +20,7 @@ const OPS_BY_TYPE: Record<FieldType, FilterOperator[]> = {
   number: ["=", "!=", ">", ">=", "<", "<="],
 };
 const MAX_DEPTH = 6;
-const MAX_LEAVES = 30;
+const MAX_LEAVES = 100;
 const MAX_TEXT_LENGTH = 200;
 
 /** AND semua node. n-ary: ["&", a, b, c] */
@@ -39,10 +40,7 @@ function isLeaf(x: unknown): x is FilterCondition {
   );
 }
 
-/**
- * field TIDAK divalidasi di sini. Selalu lewatkan domain yang dibangun dari
- * sanitize() / buildDomain() (features/inventory/filters.ts), jangan input mentah.
- */
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 export function parseDomainFilter(
   domain: DomainFilter,
   fields: FieldMap,
@@ -50,54 +48,28 @@ export function parseDomainFilter(
   clause: string;
   binds: Record<string, BindValue>;
 } {
-  const safe = sanitizeDomain(domain, fields);
-
-  let bindIndex = 1;
+  const safe = sanitizeDomain(domain, fields); // final guard: whitelist + limits
   const binds: Record<string, BindValue> = {};
+  let n = 0;
 
-  const parseLeaf = ([field, operator, value]: FilterCondition): string => {
-    const f = String(field).toLowerCase();
-    const op = SET_VALID_OPS.has(operator) ? operator : "=";
-    const key = `b${bindIndex++}`;
-
+  const leaf = ([field, op, value]: FilterCondition): string => {
+    const key = `b${++n}`;
     if (op === "like" || op === "ilike") {
-      const escaped = String(value).replace(/[\\%_]/g, (c) => `\\${c}`);
-      binds[key] = `%${escaped}%`;
-      return `UPPER(${f}) LIKE UPPER(:${key}) ESCAPE '\\'`;
+      binds[key] = `%${escapeLike(String(value))}%`;
+      return `UPPER(${field}) LIKE UPPER(:${key}) ESCAPE '\\'`;
     }
-
-    if (value === null || value === undefined) {
-      bindIndex--;
-      if (op === "=") return `${f} IS NULL`;
-      if (op === "!=") return `${f} IS NOT NULL`;
-      throw new Error(`Operator ${op} tidak bisa dipakai dengan null`);
-    }
-
-    binds[key] = value as BindValue;
-    return `${f} ${op} :${key}`;
+    binds[key] = value;
+    return `${field} ${op} :${key}`;
   };
 
   const walk = (node: DomainItem): string => {
-    if (isLeaf(node)) return parseLeaf(node);
-
-    if (Array.isArray(node)) {
-      if (node.length === 0) return "";
-
-      const [head, ...rest] = node;
-
-      if (head === "&" || head === "|") {
-        const sqlOp = head === "|" ? "OR" : "AND";
-        const parts = rest.map(walk).filter(Boolean);
-        if (parts.length === 0) return "";
-        return parts.length === 1 ? parts[0] : `(${parts.join(` ${sqlOp} `)})`;
-      }
-
-      const parts = node.map(walk).filter(Boolean);
-      if (parts.length === 0) return "";
-      return parts.length === 1 ? parts[0] : `(${parts.join(" AND ")})`;
-    }
-
-    throw new Error("Item domain tidak valid");
+    if (isLeaf(node)) return leaf(node);
+    if (!Array.isArray(node)) throw new Error("invalid domain item");
+    const [head, ...rest] = node;
+    const logical = head === "&" || head === "|";
+    const parts = (logical ? rest : node).map(walk).filter(Boolean);
+    if (parts.length <= 1) return parts[0] ?? "";
+    return `(${parts.join(head === "|" ? " OR " : " AND ")})`;
   };
 
   const sql = walk(safe);

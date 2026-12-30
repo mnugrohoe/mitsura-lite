@@ -11,7 +11,7 @@ export const inventoryFilter = defineFilter({
     brand: { label: "Brand", type: "text" },
     uom: { label: "UoM", type: "text" },
     onhand: { label: "On hand", type: "number" },
-    unitcost: { label: "Price", type: "number" },
+    unit_cost: { label: "Price", type: "number" },
   },
   templates: {
     in_stock: { label: "In stock", group: "stock", domain: ["onhand", ">", 0] },
@@ -50,7 +50,7 @@ export const inventoryFilter = defineFilter({
         { label: "Above 100", op: ">=", value: 100 },
       ],
     },
-    price: { type: "range", label: "Price", field: "unitcost" },
+    price: { type: "range", label: "Price", field: "unit_cost" },
   },
   defaults: ["in_stock"],
 });

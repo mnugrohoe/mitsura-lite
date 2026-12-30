@@ -182,15 +182,13 @@ function generatePagination(
 
   return [];
 }
-export interface Meta {
+
+export interface PaginationProps {
   total: number;
   page: number;
   pageSize: number;
-}
-
-export interface PaginationProps {
-  meta: Meta;
   onChange: (page: number) => void;
+  count?: number;
   siblingCount?: number;
   disabled?: boolean;
   hideNextButton?: boolean;
@@ -200,22 +198,20 @@ export interface PaginationProps {
 }
 
 function Pagination({
-  meta = {
-    total: 0,
-    page: 1,
-    pageSize: 50,
-  },
+  total = 0,
+  page = 1,
+  pageSize = 50,
   onChange,
+  count,
   disabled = false,
   siblingCount = 1,
   hideNextButton = true,
   hidePrevButton = true,
 }: PaginationProps) {
-  const { page, total, pageSize } = meta;
-  const count = Math.ceil(total / pageSize);
-  const paginationRange = generatePagination(page, count, siblingCount);
+  const c = count ?? Math.ceil(total / pageSize);
+  const paginationRange = generatePagination(page, c, siblingCount);
 
-  if (count <= 1) return null;
+  if (c <= 1) return null;
 
   return (
     <PaginationWrapper>
@@ -270,7 +266,7 @@ function Pagination({
               href="#"
               onClick={(e) => {
                 e.preventDefault();
-                if (page < count && !disabled) onChange?.(page + 1);
+                if (page < c && !disabled) onChange?.(page + 1);
               }}
             />
           </PaginationItem>

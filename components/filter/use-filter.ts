@@ -1,11 +1,12 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import {
   defaultState,
   describeGroup,
   type FilterConfig,
   type FilterState,
 } from "@/lib/filter-config";
+import { toast } from "../ui/toast";
 
 export function useFilter<R extends { state: FilterState }>(
   cfg: FilterConfig,
@@ -16,8 +17,20 @@ export function useFilter<R extends { state: FilterState }>(
   const [pending, start] = useTransition();
   const { state } = data; // always the server-sanitized state
 
+  const latest = useRef(0);
+
   const apply = (next: FilterState, page = 1) =>
-    start(async () => setData(await action(next, page)));
+    start(async () => {
+      const id = ++latest.current;
+      try {
+        const result = await action(next, page);
+        if (id === latest.current) setData(result);
+      } catch {
+        if (id === latest.current) {
+          toast.add({ title: "Could not apply filter", type: "error" });
+        }
+      }
+    });
 
   const toggleTemplate = (k: string) =>
     apply({

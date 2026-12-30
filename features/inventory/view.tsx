@@ -6,11 +6,12 @@ import { FilterBar } from "@/components/filter/filter-bar";
 import { DataTable } from "@/components/ui/data-table";
 import { InventoryResult, searchInventory } from "./actions";
 import { inventoryFilter } from "./filter.config";
-import { columns } from "./columns";
+import { columns, pageSize } from "./table.config";
 
 export function InventoryView({ initial }: { initial: InventoryResult }) {
   const f = useFilter(inventoryFilter, initial, searchInventory);
-  const { rows, total, page, pageSize } = f.data;
+  // const { rows, total, page, pageSize } = f.data;
+  const { rows } = f.data;
   return (
     <>
       <div className="flex">
@@ -29,11 +30,16 @@ export function InventoryView({ initial }: { initial: InventoryResult }) {
         <DataTable
           columns={columns}
           data={rows}
-          pagination={{
-            meta: { total, page, pageSize },
-            onChange: f.goToPage,
-            disabled: f.pending,
+          initialState={{
+            pagination: {
+              pageSize,
+            },
           }}
+          // pagination={{
+          //   meta: { total, page, pageSize },
+          //   onChange: f.goToPage,
+          //   disabled: f.pending,
+          // }}
         />
       </div>
     </>

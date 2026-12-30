@@ -12,26 +12,54 @@ import {
 } from "@/components/ui/table";
 
 import { features, type DataTableFeatures } from "@/lib/data-table-features";
-import { Pagination, type PaginationProps } from "./pagination";
+import { Pagination } from "./pagination";
 import { Separator } from "./separator";
 import { Skeleton } from "./skeleton";
+
+interface PaginationState {
+  pageIndex?: number;
+  /**
+   * The number of rows per page. Set to `Infinity` to place all rows on a
+   * single page.
+   */
+  pageSize?: number;
+}
 
 interface DataTableProps<TData extends RowData> {
   columns: ColumnDef<DataTableFeatures, TData>[];
   data: TData[];
+  initialState?: {
+    pagination?: PaginationState;
+  };
   /** id of the column that takes the leftover width (default: last column) */
-  growColumn?: string;
-  pagination?: PaginationProps;
   isPending?: boolean;
 }
+const DEFAULT_PAGINATION = {
+  pageIndex: 0,
+  pageSize: 80,
+};
 
 export function DataTable<TData extends RowData>({
   columns,
   data,
-  pagination,
+  initialState,
+  // pagination,
   isPending = false,
 }: DataTableProps<TData>) {
-  const table = useTable({ features, data, columns });
+  const initialStateUser = {
+    ...initialState,
+    pagination: {
+      ...DEFAULT_PAGINATION,
+      ...initialState?.pagination,
+    },
+  };
+
+  const table = useTable({
+    features,
+    data,
+    columns,
+    initialState: initialStateUser,
+  });
 
   const rows = table.getRowModel().rows;
   const headers = table.getHeaderGroups()[0]?.headers ?? [];
@@ -49,7 +77,7 @@ export function DataTable<TData extends RowData>({
   };
 
   const minTableWidth = headers.reduce((sum, h) => sum + minOf(h), 0);
-  const skeletonRowCount = pagination?.meta?.pageSize ?? 10;
+  // const skeletonRowCount = pagination?.meta?.pageSize ?? 10;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border">
@@ -101,7 +129,8 @@ export function DataTable<TData extends RowData>({
         >
           {isPending ? (
             // Render skeleton rows matching pageSize
-            Array.from({ length: skeletonRowCount }).map((_, rowIndex) => (
+            // Array.from({ length: skeletonRowCount }).map((_, rowIndex) => (
+            Array.from({ length: 10 }).map((_, rowIndex) => (
               <TableRow
                 key={`skeleton-row-${rowIndex}`}
                 role="row"
@@ -148,28 +177,43 @@ export function DataTable<TData extends RowData>({
           )}
         </TableBody>
 
-        {pagination && (
-          <TableFooter role="rowgroup" className="block shrink-0">
-            <TableRow role="row" className="grid place-content-end">
-              <TableCell role="cell">
-                <div className="flex gap-2 items-center">
-                  <div className="tubular-nums">
-                    {pagination.meta.total === 0
-                      ? "0 - 0"
-                      : `${(pagination.meta.page - 1) * pagination.meta.pageSize + 1} - ${Math.min(
-                          pagination.meta.page * pagination.meta.pageSize,
-                          pagination.meta.total,
-                        )}`}
-                    {" / "}
-                    {pagination.meta.total}
-                  </div>
-                  <Separator orientation="vertical" />
-                  <Pagination {...pagination} />
+        <TableFooter role="rowgroup" className="block shrink-0">
+          <TableRow role="row" className="grid place-content-end">
+            <TableCell role="cell">
+              <div className="flex gap-2 items-center">
+                <div className="tabular-nums">
+                  {rows.length === 0 ? (
+                    "0 - 0"
+                  ) : (
+                    <>
+                      {table.state.pagination.pageIndex *
+                        table.state.pagination.pageSize +
+                        1}
+                      {" - "}
+                      {Math.min(
+                        (table.state.pagination.pageIndex + 1) *
+                          table.state.pagination.pageSize,
+                        data.length,
+                      )}
+                    </>
+                  )}
+                  {" / "}
+                  {data.length}
                 </div>
-              </TableCell>
-            </TableRow>
-          </TableFooter>
-        )}
+                <Separator orientation="vertical" />
+                <Pagination
+                  count={table.getPageCount()}
+                  page={table.state.pagination.pageIndex + 1}
+                  total={data.length}
+                  pageSize={table.state.pagination.pageSize}
+                  // Karena onChange component Pagination biasanya menerima (page) berbasis 1,
+                  // sedangkan TanStack pakai index 0, kita sesuaikan jadi (page - 1)
+                  onChange={(newPage) => table.setPageIndex(newPage - 1)}
+                />
+              </div>
+            </TableCell>
+          </TableRow>
+        </TableFooter>
       </table>
     </div>
   );
